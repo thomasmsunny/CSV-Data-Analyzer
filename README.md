@@ -52,6 +52,6 @@ Python, Flask, Pandas, NumPy, SQLite, HTML, CSS, JavaScript
 
 ## Screenshots
 
-![File Uploading](images/file_iploading.png)
+![File Uploading](images/file_uploading.png)
 ![Overview](images/overview.png)
 ![Ask in English](images/query_prompt.png)
