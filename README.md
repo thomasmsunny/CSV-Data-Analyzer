@@ -49,3 +49,9 @@ API usage is billed separately from a Claude chat subscription. If the AI call f
 
 ## Tech stack
 Python, Flask, Pandas, NumPy, SQLite, HTML, CSS, JavaScript
+
+## Screenshots
+
+![File Uploading](images/file_iploading.png)
+![Overview](images/overview.png)
+![Ask in English](images/query_prompt.png)
