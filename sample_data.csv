@@ -1,0 +1,11 @@
+id,name,department,age,salary,city
+1,Anu,Sales,28,45000,Kochi
+2,Rahul,IT,31,72000,Bangalore
+3,Meera,HR,,51000,Kochi
+4,Joseph,IT,26,68000,
+5,Divya,Finance,35,83000,Chennai
+6,Arun,Sales,29,,Kochi
+7,Sneha,IT,24,59000,Bangalore
+8,Rahul,IT,31,72000,Bangalore
+9,Nisha,HR,40,64000,Chennai
+10,Vishnu,Finance,,77000,Kochi

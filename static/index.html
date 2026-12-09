@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV Data Analyzer</title>
+<style>
+  :root {
+    --bg: #f5f6fa; --card: #ffffff; --text: #1d2433; --muted: #6b7385;
+    --border: #e2e5ee; --accent: #4f46e5; --accent-soft: #eef0ff;
+    --warn: #b45309; --warn-bg: #fef3c7; --ok: #047857; --ok-bg: #d1fae5;
+    --err: #b91c1c; --err-bg: #fee2e2; --null: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12141c; --card: #1b1f2b; --text: #e8eaf2; --muted: #98a0b5;
+      --border: #2c3243; --accent: #8b87ff; --accent-soft: #262a45;
+      --warn: #fbbf24; --warn-bg: #3a2f12; --ok: #34d399; --ok-bg: #123226;
+      --err: #f87171; --err-bg: #3b1818; --null: #fb923c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+           padding: 14px 28px; background: var(--card); border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 18px; margin: 0; }
+  #fileName { color: var(--muted); }
+  .spacer { flex: 1; }
+  main { max-width: 1250px; margin: 0 auto; padding: 24px 28px 60px; }
+  button, .btn { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--card);
+                 color: var(--text); padding: 7px 14px; border-radius: 8px; }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { font: inherit; color: var(--text); background: var(--card);
+        border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; resize: vertical; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; }
+  #dropzone { border: 2px dashed var(--border); border-radius: 14px; padding: 70px 20px; text-align: center;
+              background: var(--card); color: var(--muted); }
+  #dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
+  #dropzone h2 { color: var(--text); margin: 0 0 8px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; }
+  .stat .v { font-size: 26px; font-weight: 700; }
+  .stat .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .stat.warn .v { color: var(--warn); }
+  .stat.ok .v { color: var(--ok); }
+  .tabs { display: flex; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .tab { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 10px 16px; color: var(--muted); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .panel { display: none; } .panel.active { display: block; }
+  .tablewrap { overflow: auto; max-height: 460px; border: 1px solid var(--border); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--accent-soft); z-index: 1; }
+  th.sortable { cursor: pointer; user-select: none; }
+  td.null { color: var(--null); font-style: italic; background: var(--warn-bg); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .muted { color: var(--muted); }
+  .notice { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok); }
+  .notice.warn { background: var(--warn-bg); color: var(--warn); }
+  .bar { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; min-width: 120px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .bar.miss > i { background: var(--null); }
+  .chart { display: grid; grid-template-columns: minmax(80px, 220px) 1fr 60px; gap: 8px 12px; align-items: center; }
+  .chart .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); padding: 10px 18px;
+           border-radius: 10px; display: none; max-width: 80vw; z-index: 10; }
+  #toast.err { background: var(--err-bg); color: var(--err); display: block; }
+  #toast.ok { background: var(--ok-bg); color: var(--ok); display: block; }
+  pre.sql { background: var(--accent-soft); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px;
+            margin: 6px 0 10px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .chip { border-radius: 999px; padding: 4px 12px; font-size: 12px; color: var(--muted); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11px; background: var(--accent-soft); color: var(--accent); margin-left: 6px; }
+  .insights { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+  .icard { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; background: var(--bg); }
+  .ihead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .icard .line { margin: 4px 0; line-height: 1.45; }
+  .icard .warnline { color: var(--warn); margin-top: 10px; }
+  .icard .okline { color: var(--ok); margin-top: 10px; }
+  .rbar { position: relative; height: 12px; background: var(--border); border-radius: 6px; margin: 12px 0 2px; }
+  .rbox { position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: .45; border-radius: 6px; }
+  .rmed { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: var(--accent); border-radius: 2px; }
+  .rlab { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .glossary { margin-top: 12px; }
+  .glossary td { white-space: normal; vertical-align: top; }
+  .glossary td:first-child { width: 130px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 CSV Data Analyzer</h1>
+  <span id="fileName"></span>
+  <span class="spacer"></span>
+  <span id="headerActions" hidden>
+    <button id="resetBtn">Reset changes</button>
+    <a class="btn" href="/api/download" download="cleaned_data.csv">Download cleaned CSV</a>
+  </span>
+  <label class="btn primary" for="fileInput">Upload CSV</label>
+  <input id="fileInput" type="file" accept=".csv,text/csv" hidden>
+</header>
+
+<main>
+  <section id="dropzone">
+    <h2>Drop a CSV file here</h2>
+    <p>or use the <b>Upload CSV</b> button. Your data stays on your own computer.</p>
+  </section>
+
+  <section id="app" hidden>
+    <div class="stats">
+      <div class="stat"><div class="v" id="sRows">0</div><div class="l">Rows</div></div>
+      <div class="stat"><div class="v" id="sCols">0</div><div class="l">Columns</div></div>
+      <div class="stat" id="sMissCard"><div class="v" id="sMiss">0</div><div class="l">Missing cells</div></div>
+      <div class="stat" id="sDupCard"><div class="v" id="sDup">0</div><div class="l">Duplicate rows</div></div>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="missing">Missing values</button>
+      <button class="tab" data-tab="explore">Filter &amp; search</button>
+      <button class="tab" data-tab="ask">Ask in English</button>
+      <button class="tab" data-tab="sql">SQL query</button>
+      <button class="tab" data-tab="charts">Charts</button>
+    </nav>
+
+    <!-- OVERVIEW -->
+    <div class="panel active" id="tab-overview">
+      <div class="card">
+        <div class="row"><h2 style="margin:0">Preview (first 20 rows)</h2><span class="spacer"></span>
+          <button id="dedupeBtn" hidden>Remove duplicate rows</button></div>
+        <div class="tablewrap" id="previewTable"></div>
+      </div>
+      <div class="card">
+        <h2>Column insights</h2>
+        <p class="muted" style="margin-top:-4px">A plain-English summary of each column. On the bar, the shaded box shows where the middle half of the values sit, and the line marks the typical (median) value.</p>
+        <div class="insights" id="insights"></div>
+        <details style="margin-top:16px">
+          <summary class="muted" style="cursor:pointer">Show the technical statistics table and what the terms mean</summary>
+          <div class="tablewrap" id="describeTable" style="margin-top:10px"></div>
+          <table class="glossary">
+            <tr><td><b>count</b></td><td>How many values are filled in (not missing)</td></tr>
+            <tr><td><b>unique</b></td><td>How many different values the column has</td></tr>
+            <tr><td><b>top / freq</b></td><td>The most common value, and how many times it appears</td></tr>
+            <tr><td><b>mean</b></td><td>The average: add everything up and divide by how many values there are</td></tr>
+            <tr><td><b>std</b></td><td>How spread out the values are. Small means they are close together, large means they vary a lot</td></tr>
+            <tr><td><b>min / max</b></td><td>The lowest and the highest value</td></tr>
+            <tr><td><b>50%</b></td><td>The median: line the values up from lowest to highest and take the one in the middle</td></tr>
+            <tr><td><b>25% / 75%</b></td><td>The values a quarter and three quarters of the way along that line. Half of all values fall between them</td></tr>
+          </table>
+        </details>
+      </div>
+    </div>
+
+    <!-- MISSING -->
+    <div class="panel" id="tab-missing">
+      <div id="missNotice"></div>
+      <div class="card"><h2>Missing values by column</h2><div class="tablewrap" id="missTable"></div></div>
+      <div class="card" id="cleanCard" hidden>
+        <h2>Handle missing values</h2>
+        <div class="row">
+          <select id="cleanCol"></select>
+          <select id="cleanAction"></select>
+          <input id="cleanValue" placeholder="Custom value" hidden>
+          <button class="primary" id="cleanBtn">Apply</button>
+        </div>
+        <p class="muted" style="margin:0">Changes affect the working copy only. Use "Reset changes" to go back to the original file.</p>
+      </div>
+      <div class="card" id="nullRowsCard" hidden><h2>Rows that contain missing values (first 20)</h2>
+        <div class="tablewrap" id="nullRows"></div></div>
+    </div>
+
+    <!-- EXPLORE -->
+    <div class="panel" id="tab-explore">
+      <div class="card">
+        <div class="row">
+          <input id="search" placeholder="🔍 Search across all columns" style="flex:1; min-width:220px">
+          <label><input type="checkbox" id="nullsOnly"> Only rows with missing values</label>
+        </div>
+        <div id="filters"></div>
+        <div class="row">
+          <button id="addFilter">+ Add filter</button>
+          <button class="primary" id="applyFilters">Apply</button>
+          <button id="clearFilters">Clear all</button>
+          <span class="spacer"></span>
+          <button id="exportBtn">Download filtered CSV</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row"><span id="exploreInfo" class="muted"></span><span class="spacer"></span>
+          <button id="prevPage">‹ Prev</button><span id="pageInfo" class="muted"></span><button id="nextPage">Next ›</button></div>
+        <div class="tablewrap" id="exploreTable"></div>
+      </div>
+    </div>
+
+    <!-- ASK -->
+    <div class="panel" id="tab-ask">
+      <div class="card">
+        <div id="askMode" class="notice"></div>
+        <div class="row">
+          <input id="askInput" placeholder="Ask a question, e.g. who has the lowest salary?" style="flex:1; min-width:260px">
+          <button class="primary" id="askBtn">Ask</button>
+        </div>
+        <div class="row" id="askExamples"></div>
+        <div id="askSqlBox" hidden>
+          <div class="muted">Generated SQL <span class="badge" id="askMethod"></span></div>
+          <pre class="sql" id="askSqlText"></pre>
+          <div class="row"><button id="askEdit">Edit in SQL tab</button><span id="askInfo" class="muted"></span></div>
+        </div>
+        <div class="tablewrap" id="askTable"></div>
+      </div>
+    </div>
+
+    <!-- SQL -->
+    <div class="panel" id="tab-sql">
+      <div class="card">
+        <p class="muted" style="margin-top:0">Your data is a table named <b>data</b>. Wrap column names containing spaces in double quotes. Only SELECT queries are allowed.</p>
+        <textarea id="sqlText" rows="5">SELECT * FROM data LIMIT 10;</textarea>
+        <div class="row" style="margin-top:10px"><button class="primary" id="runSql">Run query</button><span id="sqlInfo" class="muted"></span></div>
+        <div class="tablewrap" id="sqlTable"></div>
+      </div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="panel" id="tab-charts">
+      <div class="card">
+        <div class="row">
+          <select id="chartKind"><option value="counts">Value counts</option><option value="hist">Histogram (numeric)</option></select>
+          <select id="chartCol"></select>
+          <label id="binsWrap" hidden>Bins <input id="bins" type="number" min="2" max="50" value="10" style="width:70px"></label>
+        </div>
+        <div class="chart" id="chartArea"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let COLS = [];
+const explore = { page: 1, sortCol: null, sortDir: "asc" };
+
+/* ---------- helpers ---------- */
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts);
+  let data;
+  try { data = await res.json(); } catch (e) { data = { error: "Unexpected response from server." }; }
+  if (!res.ok) { const err = new Error(data.error || "Request failed"); err.payload = data; throw err; }
+  return data;
+}
+const post = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = isErr ? "err" : "ok";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ""; t.style.display = ""; }, isErr ? 5000 : 2500);
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
+
+function tableHTML(cols, rows, { sortable = false, nullText = "NULL" } = {}) {
+  if (!rows.length) return '<p class="muted" style="padding:12px;margin:0">No rows to show.</p>';
+  const head = cols.map((c) => {
+    const arrow = sortable && explore.sortCol === c ? (explore.sortDir === "asc" ? " ▲" : " ▼") : "";
+    return `<th class="${sortable ? "sortable" : ""}" data-col="${esc(c)}">${esc(c)}${arrow}</th>`;
+  }).join("");
+  const body = rows.map((r) => "<tr>" + cols.map((c) => {
+    const v = r[c];
+    return v === null || v === undefined ? `<td class="null">${nullText}</td>` : `<td>${esc(v)}</td>`;
+  }).join("") + "</tr>").join("");
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+/* ---------- upload ---------- */
+async function uploadFile(file) {
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("file", file);
+  const data = await api("/api/upload", { method: "POST", body: fd });
+  $("#fileName").textContent = data.name;
+  $("#dropzone").hidden = true;
+  $("#app").hidden = false;
+  $("#headerActions").hidden = false;
+  explore.page = 1; explore.sortCol = null;
+  $("#search").value = ""; $("#nullsOnly").checked = false; $("#filters").innerHTML = "";
+  applyOverview(data.overview);
+  await loadExplore();
+  toast("Loaded " + data.name, false);
+}
+$("#fileInput").addEventListener("change", guard(async (e) => { await uploadFile(e.target.files[0]); e.target.value = ""; }));
+const dz = $("#dropzone");
+["dragover", "dragenter"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
+dz.addEventListener("drop", guard(async (e) => { await uploadFile(e.dataTransfer.files[0]); }));
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + b.dataset.tab));
+  if (b.dataset.tab === "charts") guard(loadChart)();
+}));
+
+
+/* ---------- plain-English column insights ---------- */
+const fmtN = (v) => (v === null || v === undefined || isNaN(v)) ? "—" : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+function renderInsights(o) {
+  const byCol = {};
+  o.describe.forEach((r) => { byCol[r.column] = r; });
+  const html = o.columns.map((c) => {
+    const d = byCol[c.name] || {};
+    const present = o.rows - c.missing;
+    let body = "";
+    if (present === 0) {
+      body = '<div class="line muted">This column has no values at all.</div>';
+    } else if (c.numeric) {
+      if (c.unique === o.rows && /(^|\W|_)id$/i.test(c.name)) {
+        body = '<div class="line muted"> ID column</div>';
+      } else {
+        const lo = d.min, hi = d.max, q1 = d["25%"], med = d["50%"], q3 = d["75%"], mean = d.mean, sd = d.std;
+        const span = hi - lo;
+        const cv = mean ? Math.abs(sd / mean) : 0;
+        const spread = sd === null || sd === undefined ? "" :
+          (cv < 0.1 ? "Values are very close to each other." : cv < 0.35 ? "Values vary moderately." : "Values vary a lot.");
+        let bar = "";
+        if (span > 0) {
+          const p = (x) => ((x - lo) / span) * 100;
+          bar = `<div class="rbar"><div class="rbox" style="left:${p(q1)}%;width:${p(q3) - p(q1)}%"></div><div class="rmed" style="left:${p(med)}%"></div></div>
+                 <div class="rlab"><span>${fmtN(lo)}</span><span>${fmtN(hi)}</span></div>`;
+        }
+        let skew = "";
+        if (span > 0 && Math.abs(mean - med) / span > 0.1) {
+          const up = mean > med;
+          skew = `<div class="line muted">The average (${fmtN(mean)}) is ${up ? "higher" : "lower"} than the typical value (${fmtN(med)}), so a few ${up ? "high" : "low"} values may be pulling it ${up ? "up" : "down"}.</div>`;
+        }
+        body = `<div class="line">Typical value (median): <b>${fmtN(med)}</b></div>
+                <div class="line">Average: <b>${fmtN(mean)}</b></div>
+                <div class="line">Lowest: <b>${fmtN(lo)}</b> · Highest: <b>${fmtN(hi)}</b></div>
+                <div class="line">Half of the values are between <b>${fmtN(q1)}</b> and <b>${fmtN(q3)}</b></div>
+                ${spread ? `<div class="line">${spread}</div>` : ""}${bar}${skew}`;
+      }
+    } else {
+      const allDifferent = c.unique === present && present > 1;
+      body = `<div class="line"><b>${c.unique.toLocaleString()}</b> different value${c.unique === 1 ? "" : "s"}${allDifferent ? " (every value is different, so this looks like a name or an ID)" : ""}</div>`;
+      if (d.top !== null && d.top !== undefined && d.freq > 1) {
+        body += `<div class="line">Most common: <b>${esc(d.top)}</b> (${fmtN(d.freq)} times)</div>`;
+      }
+    }
+    const miss = c.missing
+      ? `<div class="line warnline">⚠ ${c.missing.toLocaleString()} of ${o.rows.toLocaleString()} values are missing (${c.missing_pct}%)</div>`
+      : '<div class="line okline">✔ No missing values</div>';
+    return `<div class="icard"><div class="ihead"><b>${esc(c.name)}</b><span class="badge">${c.numeric ? "Number" : "Text"}</span></div>${body}${miss}</div>`;
+  }).join("");
+  $("#insights").innerHTML = html;
+}
+
+/* ---------- overview + missing ---------- */
+function applyOverview(o) {
+  COLS = o.columns;
+  $("#sRows").textContent = o.rows.toLocaleString();
+  $("#sCols").textContent = o.cols;
+  $("#sMiss").textContent = o.missing_cells.toLocaleString();
+  $("#sDup").textContent = o.duplicates.toLocaleString();
+  $("#sMissCard").className = "stat " + (o.missing_cells ? "warn" : "ok");
+  $("#sDupCard").className = "stat " + (o.duplicates ? "warn" : "ok");
+  $("#dedupeBtn").hidden = o.duplicates === 0;
+
+  $("#previewTable").innerHTML = tableHTML(o.column_names, o.preview);
+  const dcols = o.describe.length ? Object.keys(o.describe[0]) : [];
+  $("#describeTable").innerHTML = tableHTML(dcols, o.describe, { nullText: "—" });
+
+  renderInsights(o);
+  renderMissing(o);
+  renderAskExamples(o.rows);
+
+  const opts = o.column_names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  $("#chartCol").innerHTML = opts;
+  document.querySelectorAll(".fcol").forEach((s) => { const cur = s.value; s.innerHTML = opts; if (o.column_names.includes(cur)) s.value = cur; });
+}
+
+function renderMissing(o) {
+  const withMiss = o.columns.filter((c) => c.missing > 0);
+  $("#missNotice").innerHTML = withMiss.length
+    ? `<div class="notice warn">Found <b>${o.missing_cells.toLocaleString()}</b> missing cell(s) in <b>${withMiss.length}</b> column(s).</div>`
+    : '<div class="notice ok">No missing values found in this dataset. ✔</div>';
+
+  const rows = [...o.columns].sort((a, b) => b.missing - a.missing).map((c) => `
+    <tr><td>${esc(c.name)}</td><td>${esc(c.dtype)}</td><td>${c.unique.toLocaleString()}</td>
+    <td>${c.missing.toLocaleString()}</td><td>${c.missing_pct}%</td>
+    <td><div class="bar miss"><i style="width:${Math.min(100, c.missing_pct)}%"></i></div></td></tr>`).join("");
+  $("#missTable").innerHTML = `<table><thead><tr><th>Column</th><th>Type</th><th>Unique</th><th>Missing</th><th>Missing %</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+
+  $("#cleanCard").hidden = withMiss.length === 0;
+  $("#nullRowsCard").hidden = withMiss.length === 0;
+  $("#cleanCol").innerHTML = withMiss.map((c) => `<option value="${esc(c.name)}">${esc(c.name)} (${c.missing})</option>`).join("");
+  updateCleanActions();
+  if (withMiss.length) guard(loadNullRows)();
+}
+
+function updateCleanActions() {
+  const col = COLS.find((c) => c.name === $("#cleanCol").value);
+  const acts = [["drop", "Drop rows with missing values"]];
+  if (col && col.numeric) acts.push(["mean", "Fill with mean"], ["median", "Fill with median"], ["zero", "Fill with 0"]);
+  acts.push(["mode", "Fill with most frequent value"], ["custom", "Fill with custom value"]);
+  $("#cleanAction").innerHTML = acts.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  $("#cleanValue").hidden = $("#cleanAction").value !== "custom";
+}
+$("#cleanCol").addEventListener("change", updateCleanActions);
+$("#cleanAction").addEventListener("change", () => { $("#cleanValue").hidden = $("#cleanAction").value !== "custom"; });
+
+async function loadNullRows() {
+  const d = await post("/api/data", { only_nulls: true, page: 1, page_size: 20 });
+  $("#nullRows").innerHTML = tableHTML(d.columns, d.rows);
+}
+
+async function afterChange(res) {
+  applyOverview(res.overview);
+  explore.page = 1;
+  await loadExplore();
+  toast(res.message, false);
+}
+$("#cleanBtn").addEventListener("click", guard(async () => {
+  await afterChange(await post("/api/clean", { column: $("#cleanCol").value, action: $("#cleanAction").value, value: $("#cleanValue").value }));
+}));
+$("#dedupeBtn").addEventListener("click", guard(async () => { await afterChange(await post("/api/dedupe", {})); }));
+$("#resetBtn").addEventListener("click", guard(async () => { await afterChange(await post("/api/reset", {})); }));
+
+/* ---------- explore ---------- */
+function addFilterRow() {
+  const names = COLS.map((c) => c.name);
+  const div = document.createElement("div");
+  div.className = "row frow";
+  div.innerHTML = `
+    <select class="fcol">${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>
+    <select class="fop">
+      <option value="contains">contains</option><option value="equals">equals</option>
+      <option value="gt">&gt;</option><option value="gte">&ge;</option>
+      <option value="lt">&lt;</option><option value="lte">&le;</option>
+      <option value="is_null">is missing</option><option value="not_null">is not missing</option>
+    </select>
+    <input class="fval" placeholder="value">
+    <button class="frem" title="Remove">✕</button>`;
+  const op = div.querySelector(".fop"), val = div.querySelector(".fval");
+  op.addEventListener("change", () => { val.hidden = op.value === "is_null" || op.value === "not_null"; });
+  div.querySelector(".frem").addEventListener("click", () => div.remove());
+  val.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#applyFilters").click(); });
+  $("#filters").appendChild(div);
+}
+function explorePayload(extra = {}) {
+  const filters = [...document.querySelectorAll(".frow")].map((r) => ({
+    column: r.querySelector(".fcol").value, op: r.querySelector(".fop").value, value: r.querySelector(".fval").value }));
+  return { search: $("#search").value, filters, only_nulls: $("#nullsOnly").checked,
+           page: explore.page, page_size: 50, sort_col: explore.sortCol, sort_dir: explore.sortDir, ...extra };
+}
+async function loadExplore() {
+  const d = await post("/api/data", explorePayload());
+  explore.page = d.page;
+  $("#exploreTable").innerHTML = tableHTML(d.columns, d.rows, { sortable: true });
+  $("#exploreInfo").textContent = `Showing ${d.total.toLocaleString()} of ${d.all_rows.toLocaleString()} rows`;
+  $("#pageInfo").textContent = `Page ${d.page} of ${d.pages}`;
+  $("#prevPage").disabled = d.page <= 1;
+  $("#nextPage").disabled = d.page >= d.pages;
+}
+$("#exploreTable").addEventListener("click", guard(async (e) => {
+  const th = e.target.closest("th.sortable");
+  if (!th) return;
+  const col = th.dataset.col;
+  explore.sortDir = explore.sortCol === col && explore.sortDir === "asc" ? "desc" : "asc";
+  explore.sortCol = col; explore.page = 1;
+  await loadExplore();
+}));
+$("#addFilter").addEventListener("click", addFilterRow);
+$("#applyFilters").addEventListener("click", guard(async () => { explore.page = 1; await loadExplore(); }));
+$("#search").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#applyFilters").click(); });
+$("#nullsOnly").addEventListener("change", () => $("#applyFilters").click());
+$("#clearFilters").addEventListener("click", guard(async () => {
+  $("#filters").innerHTML = ""; $("#search").value = ""; $("#nullsOnly").checked = false;
+  explore.page = 1; explore.sortCol = null; await loadExplore();
+}));
+$("#prevPage").addEventListener("click", guard(async () => { explore.page--; await loadExplore(); }));
+$("#nextPage").addEventListener("click", guard(async () => { explore.page++; await loadExplore(); }));
+$("#exportBtn").addEventListener("click", guard(async () => {
+  const res = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(explorePayload()) });
+  if (!res.ok) throw new Error((await res.json()).error || "Export failed");
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: "filtered_data.csv" });
+  a.click(); URL.revokeObjectURL(url);
+}));
+
+/* ---------- SQL ---------- */
+$("#runSql").addEventListener("click", guard(async () => {
+  const d = await post("/api/sql", { query: $("#sqlText").value });
+  $("#sqlInfo").textContent = `${d.total.toLocaleString()} row(s) returned` + (d.total > 1000 ? " (showing first 1000)" : "");
+  $("#sqlTable").innerHTML = tableHTML(d.columns, d.rows);
+}));
+
+
+/* ---------- ask in English ---------- */
+async function loadAskMode() {
+  try {
+    const s = await api("/api/ask/status");
+    const box = $("#askMode");
+    if (s.ai) {
+      box.className = "notice ok";
+      box.textContent = "AI mode is on: your question and the column names are sent to Claude to write the SQL. Your data rows are never sent.";
+    } else {
+      box.className = "notice warn";
+      box.textContent = "Basic mode: understands common questions (lowest, highest, average by, count, missing values, more or less than). Add an API key to enable free-form AI questions (see the README).";
+    }
+  } catch (e) { /* ignore */ }
+}
+function renderAskExamples(rows) {
+  const numeric = COLS.filter((c) => c.numeric && !/(^|\W)id$/i.test(c.name));
+  const num = numeric.find((c) => /salary|price|amount|revenue|sales|cost|income|profit|score|marks|total/i.test(c.name)) || numeric[numeric.length - 1];
+  const cat = COLS.find((c) => !c.numeric && c.unique >= 2 && c.unique <= 12 && c.unique < rows * 0.5);
+  const miss = COLS.find((c) => c.missing > 0);
+  const ex = [];
+  if (num) ex.push(`Who has the lowest ${num.name}?`, `Show the top 3 ${num.name}`);
+  if (num && cat) ex.push(`Average ${num.name} by ${cat.name}`);
+  if (miss) ex.push(`Show rows where ${miss.name} is missing`);
+  $("#askExamples").innerHTML = ex.map((t) => `<button class="chip">${esc(t)}</button>`).join("");
+}
+$("#askExamples").addEventListener("click", (e) => {
+  const b = e.target.closest(".chip");
+  if (b) { $("#askInput").value = b.textContent; $("#askBtn").click(); }
+});
+$("#askInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#askBtn").click(); });
+$("#askBtn").addEventListener("click", async () => {
+  const question = $("#askInput").value.trim();
+  if (!question) return;
+  $("#askBtn").disabled = true;
+  $("#askBtn").textContent = "Thinking…";
+  try {
+    const d = await post("/api/ask", { question });
+    $("#askSqlBox").hidden = false;
+    $("#askSqlText").textContent = d.sql;
+    $("#askMethod").textContent = d.method === "ai" ? "AI" : "basic mode";
+    $("#askInfo").textContent = `${d.total.toLocaleString()} row(s) returned` + (d.note ? " · " + d.note : "");
+    $("#askTable").innerHTML = tableHTML(d.columns, d.rows);
+  } catch (e) {
+    const p = e.payload || {};
+    if (p.sql) {
+      $("#askSqlBox").hidden = false;
+      $("#askSqlText").textContent = p.sql;
+      $("#askMethod").textContent = p.method === "ai" ? "AI" : "basic mode";
+      $("#askInfo").textContent = "";
+    } else {
+      $("#askSqlBox").hidden = true;
+    }
+    $("#askTable").innerHTML = "";
+    toast(e.message, true);
+  } finally {
+    $("#askBtn").disabled = false;
+    $("#askBtn").textContent = "Ask";
+  }
+});
+$("#askEdit").addEventListener("click", () => {
+  $("#sqlText").value = $("#askSqlText").textContent;
+  document.querySelector('[data-tab="sql"]').click();
+});
+loadAskMode();
+
+/* ---------- charts ---------- */
+async function loadChart() {
+  const kind = $("#chartKind").value;
+  $("#binsWrap").hidden = kind !== "hist";
+  const q = new URLSearchParams({ column: $("#chartCol").value, kind, bins: $("#bins").value });
+  try {
+    const d = await api("/api/chart?" + q);
+    const max = Math.max(...d.values, 1);
+    $("#chartArea").innerHTML = d.labels.map((l, i) => `
+      <div class="lbl" title="${esc(l)}">${esc(l)}</div>
+      <div class="bar"><i style="width:${(d.values[i] / max) * 100}%"></i></div>
+      <div>${d.values[i].toLocaleString()}</div>`).join("");
+  } catch (e) {
+    $("#chartArea").innerHTML = `<p class="muted" style="grid-column:1/-1">${esc(e.message)}</p>`;
+  }
+}
+["chartKind", "chartCol", "bins"].forEach((id) => $("#" + id).addEventListener("change", guard(loadChart)));
+</script>
+</body>
+</html>
